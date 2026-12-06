@@ -1,0 +1,27 @@
+# Gradle
+.gradle/
+build/
+
+# Kotlin
+.kotlin/
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+
+# ローカル設定 (マシン依存: SDKパスなど)
+local.properties
+
+# 署名ファイル
+*.jks
+*.keystore
+keystore.properties
+
+# OS・ログ類
+.DS_Store
+Thumbs.db
+*.hprof
+hs_err_pid*

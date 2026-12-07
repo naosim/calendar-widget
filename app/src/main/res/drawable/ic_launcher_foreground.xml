@@ -1,0 +1,14 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 日の丸 -->
+    <path
+        android:fillColor="#D32F2F"
+        android:pathData="M54,54m-23,0a23,23 0,1 1,46 0a23,23 0,1 1,-46 0" />
+    <!-- カレンダーの格子 -->
+    <path
+        android:fillColor="#222222"
+        android:pathData="M38,58h6v6h-6z M51,58h6v6h-6z M64,58h6v6h-6z M38,68h6v6h-6z M51,68h6v6h-6z M64,68h6v6h-6z" />
+</vector>

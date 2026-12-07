@@ -22,7 +22,9 @@ jobs:
           java-version: 17
 
       - name: Install SDK platform 36
-        run: yes | sdkmanager "platforms;android-36" "build-tools;35.0.0" > /dev/null
+        run: |
+          SDKM=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -1)
+          yes | "$SDKM" "platforms;android-36" > /dev/null
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4

@@ -178,11 +178,11 @@ private fun DayCell(
     }
     val isBold = holiday != null || isToday
 
-    val cellModifier = if (isToday) {
-        GlanceModifier.fillMaxSize().background(ColorProvider(TodayBackground))
-    } else {
-        GlanceModifier.fillMaxSize()
-    }
+    // RemoteViews は再適用時に前回のプロパティをリセットしない (Glance の modifier 削除は不可) ため、
+    // 今日でない日も背景を明示しないと前日のハイライトが消えず蓄積する (#1)
+    val cellModifier = GlanceModifier
+        .fillMaxSize()
+        .background(ColorProvider(if (isToday) TodayBackground else Color.Transparent))
 
     Box(modifier = cellModifier, contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.Horizontal.CenterHorizontally) {

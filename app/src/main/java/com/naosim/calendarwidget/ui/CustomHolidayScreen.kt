@@ -29,13 +29,17 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.naosim.calendarwidget.data.CustomHoliday
 import com.naosim.calendarwidget.data.HolidayRepository
 import com.naosim.calendarwidget.widget.WidgetUpdater
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 import java.time.YearMonth
 import java.util.UUID
 
@@ -49,11 +53,22 @@ fun CustomHolidayScreen(repository: HolidayRepository) {
     var monthText by remember { mutableStateOf("") }
     var dayText by remember { mutableStateOf("") }
     var yearly by remember { mutableStateOf(true) }
-    var yearText by remember { mutableStateOf("") }
+    var yearText by remember {
+        mutableStateOf(TextFieldValue(defaultYearForCustomHoliday(null, null, LocalDate.now()).toString()))
+    }
+    var yearEditedManually by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     fun reload() {
         scope.launch { holidays = repository.loadCustomHolidays() }
+    }
+
+    // 年は手編集されるまでは月・日に合わせ、未来の日付になるようデフォルトを自動更新する
+    fun refreshDefaultYear(month: Int?, day: Int?) {
+        if (!yearEditedManually) {
+            val defaultYear = defaultYearForCustomHoliday(month, day, LocalDate.now()).toString()
+            yearText = TextFieldValue(defaultYear, TextRange(defaultYear.length))
+        }
     }
 
     LaunchedEffect(Unit) { reload() }
@@ -78,7 +93,11 @@ fun CustomHolidayScreen(repository: HolidayRepository) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = monthText,
-                onValueChange = { monthText = it.filter(Char::isDigit).take(2) },
+                onValueChange = {
+                    val newMonthText = it.filter(Char::isDigit).take(2)
+                    monthText = newMonthText
+                    refreshDefaultYear(newMonthText.toIntOrNull(), dayText.toIntOrNull())
+                },
                 label = { Text("月") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -86,7 +105,11 @@ fun CustomHolidayScreen(repository: HolidayRepository) {
             )
             OutlinedTextField(
                 value = dayText,
-                onValueChange = { dayText = it.filter(Char::isDigit).take(2) },
+                onValueChange = {
+                    val newDayText = it.filter(Char::isDigit).take(2)
+                    dayText = newDayText
+                    refreshDefaultYear(monthText.toIntOrNull(), newDayText.toIntOrNull())
+                },
                 label = { Text("日") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -102,11 +125,26 @@ fun CustomHolidayScreen(repository: HolidayRepository) {
         if (!yearly) {
             OutlinedTextField(
                 value = yearText,
-                onValueChange = { yearText = it.filter(Char::isDigit).take(4) },
+                onValueChange = { newValue ->
+                    val filtered = newValue.text.filter(Char::isDigit).take(4)
+                    yearEditedManually = filtered.isNotEmpty()
+                    yearText = newValue.copy(
+                        text = filtered,
+                        selection = TextRange(newValue.selection.start.coerceIn(0, filtered.length))
+                    )
+                },
                 label = { Text("年 (例: 2026)") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().onFocusChanged { focusState ->
+                    // 初期表示のデフォルト値をそのままタイプできるよう全選択し、空にされたらデフォルトに戻す
+                    if (focusState.isFocused) {
+                        yearText = yearText.copy(selection = TextRange(0, yearText.text.length))
+                    } else if (yearText.text.isEmpty()) {
+                        yearEditedManually = false
+                        refreshDefaultYear(monthText.toIntOrNull(), dayText.toIntOrNull())
+                    }
+                }
             )
         }
 
@@ -116,13 +154,14 @@ fun CustomHolidayScreen(repository: HolidayRepository) {
             onClick = {
                 val month = monthText.toIntOrNull()
                 val day = dayText.toIntOrNull()
-                val year = if (yearly) null else yearText.toIntOrNull()
+                // 年が空のとき (編集で消した直後など) はデフォルト値を使う
+                val year = if (yearly) null
+                else yearText.text.toIntOrNull() ?: defaultYearForCustomHoliday(month, day, LocalDate.now())
 
                 errorMessage = when {
                     title.isBlank() -> "休日名を入力してください"
                     month == null || month !in 1..12 -> "月は 1〜12 で入力してください"
                     day == null || day !in 1..31 -> "日は 1〜31 で入力してください"
-                    !yearly && year == null -> "年を入力してください"
                     else -> validateDay(month, day, year)
                 }
 
@@ -140,7 +179,8 @@ fun CustomHolidayScreen(repository: HolidayRepository) {
                         title = ""
                         monthText = ""
                         dayText = ""
-                        yearText = ""
+                        yearEditedManually = false
+                        refreshDefaultYear(null, null)
                         reload()
                     }
                 }
@@ -186,6 +226,31 @@ fun CustomHolidayScreen(repository: HolidayRepository) {
             }
         }
     }
+}
+
+/**
+ * 年入力のデフォルト値を決める。
+ * 月・日が揃っていれば、その日付が現在より未来になる最初の年を返す
+ * (今年の日付が今日以前なら翌年)。月・日が未入力・不正な場合は今年を返す。
+ */
+internal fun defaultYearForCustomHoliday(month: Int?, day: Int?, today: LocalDate): Int {
+    if (month == null || day == null || month !in 1..12 || day !in 1..31) return today.year
+
+    val candidateYear = if (month > today.monthValue ||
+        (month == today.monthValue && day > today.dayOfMonth)
+    ) {
+        today.year
+    } else {
+        today.year + 1
+    }
+
+    // 2月29日など候補年に存在しない日は、有効な年まで進める。
+    // どの年にも存在しない組み合わせ (4月31日など) は候補年を返し、入力時検証でエラーにする。
+    for (offset in 0..4) {
+        val year = candidateYear + offset
+        if (day <= YearMonth.of(year, month).lengthOfMonth()) return year
+    }
+    return candidateYear
 }
 
 /** 指定年月に存在する日かどうかを検証する (毎年繰り返しはうるう年基準)。 */
